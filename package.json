@@ -1,0 +1,16 @@
+{
+  "name": "fretboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Visualize scales and modes across a guitar fretboard",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --format=iife --target=es2020 --outfile=dist/app.js",
+    "watch": "npm run build -- --watch",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

@@ -155,7 +155,7 @@
     if (text != null) e.textContent = String(text);
     return e;
   }
-  function drawBoard(svg, g, stringNames, enabled) {
+  function drawBoard(svg, g, stringNames, enabled, range) {
     const { frets, fretX, noteX } = g;
     svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
     svg.innerHTML = "";
@@ -197,13 +197,20 @@
       }, pretty(name)));
       svg.appendChild(label);
     });
+    const [from, to] = range;
+    const shade = (x1, x2) => {
+      svg.appendChild(el("rect", { x: x1, y: TOP - 16, width: x2 - x1, height: BOTTOM - TOP + 32, fill: "#000", opacity: 0.5 }));
+    };
+    if (from > 0) shade(LABEL_W, fretX(from - 1));
+    if (to < frets) shade(fretX(to), NUT_X + BOARD_W);
   }
   function drawNotes(svg, g, st) {
-    const { frets, noteX, dotR } = g;
+    const { noteX, dotR } = g;
+    const [from, to] = st.range;
     const byPc = new Map(st.scale.map((n) => [n.pc, n]));
     st.tuningMidi.forEach((openMidi, s) => {
       if (!st.enabled[s]) return;
-      for (let f = 0; f <= frets; f++) {
+      for (let f = from; f <= to; f++) {
         const midi = openMidi + f;
         const note = byPc.get(midi % 12);
         if (!note) continue;
@@ -235,8 +242,11 @@
   function renderFretboard(svg, st) {
     const frets = Math.min(MAX_FRETS, Math.max(MIN_FRETS, Math.round(st.frets)));
     const g = geometry(frets);
-    drawBoard(svg, g, st.stringNames, st.enabled);
-    drawNotes(svg, g, st);
+    const to = Math.min(frets, Math.max(0, st.range[1]));
+    const from = Math.min(to, Math.max(0, st.range[0]));
+    const range = [from, to];
+    drawBoard(svg, g, st.stringNames, st.enabled, range);
+    drawNotes(svg, g, { ...st, range });
   }
 
   // src/audio.ts
@@ -314,6 +324,10 @@
   var fretsOut = $("#fretsOut");
   fretsInput.min = String(MIN_FRETS);
   fretsInput.max = String(MAX_FRETS);
+  var rangeFrom = $("#rangeFrom");
+  var rangeTo = $("#rangeTo");
+  var rangeOut = $("#rangeOut");
+  var rangeReset = $("#rangeReset");
   var ROOT_OCTAVE_BASE = 48;
   var scaleMidis = [];
   ROOTS.forEach((r) => rootSel.add(new Option(pretty(r), r)));
@@ -419,7 +433,10 @@
     const frets = Number(fretsInput.value);
     fretsOut.textContent = String(frets);
     const enabled = stringToggles.map((t) => t.checked).reverse();
-    renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets, enabled });
+    const range = [Number(rangeFrom.value), Number(rangeTo.value)];
+    rangeOut.textContent = `${range[0]}\u2013${range[1]}`;
+    rangeReset.disabled = range[0] === 0 && range[1] === frets;
+    renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets, enabled, range });
   }
   function playOnClick(e) {
     const target = e.target.closest("[data-midi]");
@@ -451,7 +468,25 @@
     render();
   }));
   [rootSel, modeSel, mixSel].forEach((s) => s.addEventListener("change", render));
-  fretsInput.addEventListener("input", render);
+  fretsInput.addEventListener("input", () => {
+    const followEnd = rangeTo.value === rangeTo.max;
+    rangeFrom.max = rangeTo.max = fretsInput.value;
+    if (followEnd) rangeTo.value = fretsInput.value;
+    render();
+  });
+  rangeFrom.addEventListener("input", () => {
+    if (Number(rangeFrom.value) > Number(rangeTo.value)) rangeTo.value = rangeFrom.value;
+    render();
+  });
+  rangeTo.addEventListener("input", () => {
+    if (Number(rangeTo.value) < Number(rangeFrom.value)) rangeFrom.value = rangeTo.value;
+    render();
+  });
+  rangeReset.addEventListener("click", () => {
+    rangeFrom.value = "0";
+    rangeTo.value = fretsInput.value;
+    render();
+  });
   document.querySelectorAll('input[name="labels"]').forEach((r) => r.addEventListener("change", render));
   render();
 })();

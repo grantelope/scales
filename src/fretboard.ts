@@ -56,7 +56,7 @@ function el(tag: string, attrs: Record<string, string | number>, text?: string |
 }
 
 /** stringNames/enabled: top-to-bottom as drawn (high string on top, like tab). */
-function drawBoard(svg: SVGSVGElement, g: Geometry, stringNames: string[], enabled: boolean[]): void {
+function drawBoard(svg: SVGSVGElement, g: Geometry, stringNames: string[], enabled: boolean[], range: [number, number]): void {
   const { frets, fretX, noteX } = g;
   svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
   svg.innerHTML = "";
@@ -83,6 +83,7 @@ function drawBoard(svg: SVGSVGElement, g: Geometry, stringNames: string[], enabl
   // Nut
   svg.appendChild(el("rect", { x: NUT_X - 5, y: TOP - 14, width: 7, height: BOTTOM - TOP + 28, fill: "#efe7d4", rx: 1 }));
 
+
   // Strings (thicker toward the low string) + clickable string names; turned-off strings fade
   stringNames.forEach((name, s) => {
     const on = enabled[s];
@@ -100,15 +101,25 @@ function drawBoard(svg: SVGSVGElement, g: Geometry, stringNames: string[], enabl
     }, pretty(name)));
     svg.appendChild(label);
   });
+
+  // Shade frets outside the note range (drawn last so it dims strings too).
+  // Fret n's space spans fretX(n-1)..fretX(n); fret 0 (open) is the column left of the nut.
+  const [from, to] = range;
+  const shade = (x1: number, x2: number): void => {
+    svg.appendChild(el("rect", { x: x1, y: TOP - 16, width: x2 - x1, height: BOTTOM - TOP + 32, fill: "#000", opacity: 0.5 }));
+  };
+  if (from > 0) shade(LABEL_W, fretX(from - 1));
+  if (to < frets) shade(fretX(to), NUT_X + BOARD_W);
 }
 
 /** tuningMidi: open-string MIDI numbers top-to-bottom as drawn. */
 function drawNotes(svg: SVGSVGElement, g: Geometry, st: FretboardState): void {
-  const { frets, noteX, dotR } = g;
+  const { noteX, dotR } = g;
+  const [from, to] = st.range;
   const byPc = new Map(st.scale.map((n) => [n.pc, n]));
   st.tuningMidi.forEach((openMidi, s) => {
     if (!st.enabled[s]) return;
-    for (let f = 0; f <= frets; f++) {
+    for (let f = from; f <= to; f++) {
       const midi = openMidi + f;
       const note = byPc.get(midi % 12);
       if (!note) continue;
@@ -140,11 +151,16 @@ export interface FretboardState {
   mixing: boolean;
   frets: number;           // MIN_FRETS..MAX_FRETS
   enabled: boolean[];      // top-to-bottom; false = string hidden
+  range: [number, number]; // inclusive fret range where notes are shown (0 = open)
 }
 
 export function renderFretboard(svg: SVGSVGElement, st: FretboardState): void {
   const frets = Math.min(MAX_FRETS, Math.max(MIN_FRETS, Math.round(st.frets)));
   const g = geometry(frets);
-  drawBoard(svg, g, st.stringNames, st.enabled);
-  drawNotes(svg, g, st);
+  // Clamp the range to the drawn frets and keep from ≤ to
+  const to = Math.min(frets, Math.max(0, st.range[1]));
+  const from = Math.min(to, Math.max(0, st.range[0]));
+  const range: [number, number] = [from, to];
+  drawBoard(svg, g, st.stringNames, st.enabled, range);
+  drawNotes(svg, g, { ...st, range });
 }

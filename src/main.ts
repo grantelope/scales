@@ -30,6 +30,12 @@ const fretsOut = $<HTMLOutputElement>("#fretsOut");
 fretsInput.min = String(MIN_FRETS);
 fretsInput.max = String(MAX_FRETS);
 
+// Note range: show dots only on frets from..to (inclusive)
+const rangeFrom = $<HTMLInputElement>("#rangeFrom");
+const rangeTo = $<HTMLInputElement>("#rangeTo");
+const rangeOut = $<HTMLOutputElement>("#rangeOut");
+const rangeReset = $<HTMLButtonElement>("#rangeReset");
+
 // Scale playback starts from the root in octave 3 (C3 = MIDI 48)
 const ROOT_OCTAVE_BASE = 48;
 let scaleMidis: number[] = [];
@@ -164,7 +170,11 @@ function render(): void {
 
   const enabled = stringToggles.map((t) => t.checked).reverse();   // top-to-bottom, like the board
 
-  renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets, enabled });
+  const range: [number, number] = [Number(rangeFrom.value), Number(rangeTo.value)];
+  rangeOut.textContent = `${range[0]}–${range[1]}`;
+  rangeReset.disabled = range[0] === 0 && range[1] === frets;
+
+  renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets, enabled, range });
 }
 
 // ---------- Sound ----------
@@ -196,7 +206,28 @@ updateDeleteBtn();
 tuningSel.addEventListener("change", () => { applyPreset(); updateDeleteBtn(); render(); });
 stringSels.forEach((s) => s.addEventListener("change", () => { syncPresetName(); updateDeleteBtn(); render(); }));
 [rootSel, modeSel, mixSel].forEach((s) => s.addEventListener("change", render));
-fretsInput.addEventListener("input", render);   // "input" = live update while dragging
+// "input" = live update while dragging.
+// Changing the fret count caps the range; a range that reached the last fret keeps following it.
+fretsInput.addEventListener("input", () => {
+  const followEnd = rangeTo.value === rangeTo.max;
+  rangeFrom.max = rangeTo.max = fretsInput.value;   // browser clamps values above the new max
+  if (followEnd) rangeTo.value = fretsInput.value;
+  render();
+});
+// Keep from ≤ to by pushing the other thumb along
+rangeFrom.addEventListener("input", () => {
+  if (Number(rangeFrom.value) > Number(rangeTo.value)) rangeTo.value = rangeFrom.value;
+  render();
+});
+rangeTo.addEventListener("input", () => {
+  if (Number(rangeTo.value) < Number(rangeFrom.value)) rangeFrom.value = rangeTo.value;
+  render();
+});
+rangeReset.addEventListener("click", () => {
+  rangeFrom.value = "0";
+  rangeTo.value = fretsInput.value;
+  render();
+});
 document.querySelectorAll<HTMLInputElement>('input[name="labels"]')
   .forEach((r) => r.addEventListener("change", render));
 

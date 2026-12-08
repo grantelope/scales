@@ -36,6 +36,13 @@ const rangeTo = $<HTMLInputElement>("#rangeTo");
 const rangeOut = $<HTMLOutputElement>("#rangeOut");
 const rangeReset = $<HTMLButtonElement>("#rangeReset");
 
+// Start at 15 frets with the note range covering all of them
+const DEFAULT_FRETS = 15;
+fretsInput.value = String(DEFAULT_FRETS);
+rangeFrom.max = rangeTo.max = String(DEFAULT_FRETS);
+rangeFrom.value = "0";
+rangeTo.value = String(DEFAULT_FRETS);
+
 // Scale playback starts from the root in octave 3 (C3 = MIDI 48)
 const ROOT_OCTAVE_BASE = 48;
 let scaleMidis: number[] = [];

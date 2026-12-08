@@ -328,6 +328,11 @@
   var rangeTo = $("#rangeTo");
   var rangeOut = $("#rangeOut");
   var rangeReset = $("#rangeReset");
+  var DEFAULT_FRETS = 15;
+  fretsInput.value = String(DEFAULT_FRETS);
+  rangeFrom.max = rangeTo.max = String(DEFAULT_FRETS);
+  rangeFrom.value = "0";
+  rangeTo.value = String(DEFAULT_FRETS);
   var ROOT_OCTAVE_BASE = 48;
   var scaleMidis = [];
   ROOTS.forEach((r) => rootSel.add(new Option(pretty(r), r)));

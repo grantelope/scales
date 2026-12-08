@@ -2,7 +2,7 @@
 
 Visualize scales and modes across a guitar fretboard. Live at **https://grantelope.github.io/scales/**
 
-- Pick a root note and a mode: 7 modes, major/minor pentatonic, whole-half and half-whole diminished
+- Pick a root note and a mode: 7 modes, major/minor pentatonic, minor/major blues, whole-half and half-whole diminished
 - Mix two scales from the same root (e.g. major + minor pentatonic), color-coded by which scale each note comes from
 - Built-in tunings (Drop D, C♯ standard, DADGAD, open tunings, …), per-string custom tuning, and saved tunings
 - Turn strings on and off, set 15–21 frets, and limit notes to a fret range (e.g. one pentatonic box)

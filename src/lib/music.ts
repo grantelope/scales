@@ -36,6 +36,9 @@ export const MODES = {
   "Locrian":          { iv: [0, 1, 3, 5, 6, 8, 10], deg: SEVEN },
   "Major Pentatonic": { iv: [0, 2, 4, 7, 9],        deg: [1, 2, 3, 5, 6] },
   "Minor Pentatonic": { iv: [0, 3, 5, 7, 10],       deg: [1, 3, 4, 5, 7] },
+  // Blues = pentatonic + one "blue note": ♭5 in minor, ♭3 in major
+  "Minor Blues":      { iv: [0, 3, 5, 6, 7, 10],    deg: [1, 3, 4, 5, 5, 7] },
+  "Major Blues":      { iv: [0, 2, 3, 4, 7, 9],     deg: [1, 2, 3, 3, 5, 6] },
   // 8-note symmetric scales: one degree appears twice (e.g. ♭6 and 6)
   "Whole-Half Diminished": { iv: [0, 2, 3, 5, 6, 8, 9, 11], deg: [1, 2, 3, 4, 5, 6, 6, 7] },
   "Half-Whole Diminished": { iv: [0, 1, 3, 4, 6, 7, 9, 10], deg: [1, 2, 3, 3, 4, 5, 6, 7] },

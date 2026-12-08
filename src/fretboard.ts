@@ -3,24 +3,43 @@ import { noteKind, pretty, type MixedNote, type NoteKind } from "./music";
 
 export type LabelMode = "names" | "degrees";
 
+export const MIN_FRETS = 15;
+export const MAX_FRETS = 21;
+
 const NS = "http://www.w3.org/2000/svg";
-const FRETS = 15;
+const SINGLE_INLAYS = [3, 5, 7, 9, 15, 17, 19, 21];
+const DOUBLE_INLAYS = [12];
 
 const LABEL_W = 34;     // string-name column on the far left
 const OPEN_COL = 56;    // space left of the nut for open-string notes
 const NUT_X = LABEL_W + OPEN_COL + 8;
-const BOARD_W = 1100;
+const BOARD_W = 1400;
+const DOT_R = 14;
 const TOP = 30;
 const STRING_GAP = 38;
 const BOTTOM = TOP + STRING_GAP * 5;
 const WIDTH = NUT_X + BOARD_W + 24;
 const HEIGHT = BOTTOM + 50;
 
-// Real fret spacing (each fret ~5.6% shorter), scaled so the last fret hits the board edge
-const SCALE_LEN = BOARD_W / (1 - Math.pow(2, -FRETS / 12));
-const fretX = (n: number): number => NUT_X + SCALE_LEN * (1 - Math.pow(2, -n / 12));
-const noteX = (n: number): number => (n === 0 ? LABEL_W + OPEN_COL / 2 : (fretX(n - 1) + fretX(n)) / 2);
 const stringY = (s: number): number => TOP + s * STRING_GAP;
+
+/** Horizontal layout for a given fret count; the last fret always lands on the board edge. */
+interface Geometry {
+  frets: number;
+  fretX: (n: number) => number;
+  noteX: (n: number) => number;
+  dotR: (n: number) => number;
+}
+
+function geometry(frets: number): Geometry {
+  // Real fret spacing: each fret is ~5.6% shorter than the one before
+  const scaleLen = BOARD_W / (1 - Math.pow(2, -frets / 12));
+  const fretX = (n: number): number => NUT_X + scaleLen * (1 - Math.pow(2, -n / 12));
+  const noteX = (n: number): number => (n === 0 ? LABEL_W + OPEN_COL / 2 : (fretX(n - 1) + fretX(n)) / 2);
+  // High frets get narrow; shrink dots so they don't touch the fret wires
+  const dotR = (n: number): number => (n === 0 ? DOT_R : Math.min(DOT_R, (fretX(n) - fretX(n - 1)) / 2 - 2));
+  return { frets, fretX, noteX, dotR };
+}
 
 const KIND_COLOR: Record<NoteKind, string> = {
   root: "var(--root)",
@@ -37,24 +56,27 @@ function el(tag: string, attrs: Record<string, string | number>, text?: string |
 }
 
 /** stringNames: top-to-bottom as drawn (high string on top, like tab). */
-function drawBoard(svg: SVGSVGElement, stringNames: string[]): void {
+function drawBoard(svg: SVGSVGElement, g: Geometry, stringNames: string[]): void {
+  const { frets, fretX, noteX } = g;
   svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
   svg.innerHTML = "";
 
   // Wood
   svg.appendChild(el("rect", { x: NUT_X, y: TOP - 14, width: BOARD_W, height: BOTTOM - TOP + 28, fill: "var(--wood)", rx: 3 }));
 
-  // Inlays
+  // Inlays (only those within the visible fret range)
   const midY = (TOP + BOTTOM) / 2;
-  [3, 5, 7, 9, 15].forEach((f) => svg.appendChild(el("circle", { cx: noteX(f), cy: midY, r: 7, fill: "var(--inlay)" })));
-  [stringY(1) + STRING_GAP / 2, stringY(3) + STRING_GAP / 2].forEach((y) =>
-    svg.appendChild(el("circle", { cx: noteX(12), cy: y, r: 7, fill: "var(--inlay)" })));
+  SINGLE_INLAYS.filter((f) => f <= frets).forEach((f) =>
+    svg.appendChild(el("circle", { cx: noteX(f), cy: midY, r: 7, fill: "var(--inlay)" })));
+  DOUBLE_INLAYS.filter((f) => f <= frets).forEach((f) =>
+    [stringY(1) + STRING_GAP / 2, stringY(3) + STRING_GAP / 2].forEach((y) =>
+      svg.appendChild(el("circle", { cx: noteX(f), cy: y, r: 7, fill: "var(--inlay)" }))));
 
   // Frets + numbers
-  for (let f = 1; f <= FRETS; f++) {
+  for (let f = 1; f <= frets; f++) {
     svg.appendChild(el("line", { x1: fretX(f), y1: TOP - 14, x2: fretX(f), y2: BOTTOM + 14, stroke: "var(--fret)", "stroke-width": 2 }));
   }
-  for (let f = 0; f <= FRETS; f++) {
+  for (let f = 0; f <= frets; f++) {
     svg.appendChild(el("text", { x: noteX(f), y: BOTTOM + 38, fill: "var(--muted)", "font-size": 13, "text-anchor": "middle" }, f));
   }
 
@@ -69,27 +91,30 @@ function drawBoard(svg: SVGSVGElement, stringNames: string[]): void {
 }
 
 /** tuningMidi: open-string MIDI numbers top-to-bottom as drawn. */
-function drawNotes(svg: SVGSVGElement, scale: MixedNote[], labelMode: LabelMode, tuningMidi: number[], mixing: boolean): void {
-  const byPc = new Map(scale.map((n) => [n.pc, n]));
-  tuningMidi.forEach((openMidi, s) => {
-    for (let f = 0; f <= FRETS; f++) {
+function drawNotes(svg: SVGSVGElement, g: Geometry, st: FretboardState): void {
+  const { frets, noteX, dotR } = g;
+  const byPc = new Map(st.scale.map((n) => [n.pc, n]));
+  st.tuningMidi.forEach((openMidi, s) => {
+    for (let f = 0; f <= frets; f++) {
       const midi = openMidi + f;
       const note = byPc.get(midi % 12);
       if (!note) continue;
-      const kind = noteKind(note, mixing);
+      const kind = noteKind(note, st.mixing);
       // data-midi lets main.ts play the exact pitch on click
-      const g = el("g", { "data-midi": midi, class: "playable" });
-      g.appendChild(el("circle", {
-        cx: noteX(f), cy: stringY(s), r: 14,
+      const dot = el("g", { "data-midi": midi, class: "playable" });
+      const r = dotR(f);
+      dot.appendChild(el("circle", {
+        cx: noteX(f), cy: stringY(s), r,
         fill: KIND_COLOR[kind], stroke: "#0008", "stroke-width": 1,
       }));
-      const label = labelMode === "degrees" ? note.degree : note.name;
-      g.appendChild(el("text", {
-        x: noteX(f), y: stringY(s) + 4.5, "text-anchor": "middle",
-        "font-size": label.length > 2 ? 10 : 13, "font-weight": 700,
+      const label = st.labelMode === "degrees" ? note.degree : note.name;
+      const fontSize = (label.length > 2 ? 10 : 13) * (r / DOT_R);
+      dot.appendChild(el("text", {
+        x: noteX(f), y: stringY(s) + fontSize * 0.35, "text-anchor": "middle",
+        "font-size": fontSize, "font-weight": 700,
         fill: kind === "root" ? "#fff" : "#0b1620",
       }, label));
-      svg.appendChild(g);
+      svg.appendChild(dot);
     }
   });
 }
@@ -100,9 +125,12 @@ export interface FretboardState {
   scale: MixedNote[];
   labelMode: LabelMode;
   mixing: boolean;
+  frets: number;           // MIN_FRETS..MAX_FRETS
 }
 
 export function renderFretboard(svg: SVGSVGElement, st: FretboardState): void {
-  drawBoard(svg, st.stringNames);
-  drawNotes(svg, st.scale, st.labelMode, st.tuningMidi, st.mixing);
+  const frets = Math.min(MAX_FRETS, Math.max(MIN_FRETS, Math.round(st.frets)));
+  const g = geometry(frets);
+  drawBoard(svg, g, st.stringNames);
+  drawNotes(svg, g, st);
 }

@@ -85,7 +85,8 @@
     "Drop C": ["C", "G", "C", "F", "A", "D"],
     "Drop B": ["B", "F#", "B", "E", "G#", "C#"],
     "Half step down (E\u266D)": ["Eb", "Ab", "Db", "Gb", "Bb", "Eb"],
-    "Whole step down (D std)": ["D", "G", "C", "F", "A", "D"],
+    "D standard": ["D", "G", "C", "F", "A", "D"],
+    "C# standard": ["C#", "F#", "B", "E", "G#", "C#"],
     "DADGAD": ["D", "A", "D", "G", "A", "D"],
     "Open G": ["D", "G", "D", "G", "B", "D"],
     "Open D": ["D", "A", "D", "F#", "A", "D"],
@@ -119,21 +120,29 @@
   }
 
   // src/fretboard.ts
+  var MIN_FRETS = 15;
+  var MAX_FRETS = 21;
   var NS = "http://www.w3.org/2000/svg";
-  var FRETS = 15;
+  var SINGLE_INLAYS = [3, 5, 7, 9, 15, 17, 19, 21];
+  var DOUBLE_INLAYS = [12];
   var LABEL_W = 34;
   var OPEN_COL = 56;
   var NUT_X = LABEL_W + OPEN_COL + 8;
-  var BOARD_W = 1100;
+  var BOARD_W = 1400;
+  var DOT_R = 14;
   var TOP = 30;
   var STRING_GAP = 38;
   var BOTTOM = TOP + STRING_GAP * 5;
   var WIDTH = NUT_X + BOARD_W + 24;
   var HEIGHT = BOTTOM + 50;
-  var SCALE_LEN = BOARD_W / (1 - Math.pow(2, -FRETS / 12));
-  var fretX = (n) => NUT_X + SCALE_LEN * (1 - Math.pow(2, -n / 12));
-  var noteX = (n) => n === 0 ? LABEL_W + OPEN_COL / 2 : (fretX(n - 1) + fretX(n)) / 2;
   var stringY = (s) => TOP + s * STRING_GAP;
+  function geometry(frets) {
+    const scaleLen = BOARD_W / (1 - Math.pow(2, -frets / 12));
+    const fretX = (n) => NUT_X + scaleLen * (1 - Math.pow(2, -n / 12));
+    const noteX = (n) => n === 0 ? LABEL_W + OPEN_COL / 2 : (fretX(n - 1) + fretX(n)) / 2;
+    const dotR = (n) => n === 0 ? DOT_R : Math.min(DOT_R, (fretX(n) - fretX(n - 1)) / 2 - 2);
+    return { frets, fretX, noteX, dotR };
+  }
   var KIND_COLOR = {
     root: "var(--root)",
     both: "var(--note)",
@@ -146,17 +155,18 @@
     if (text != null) e.textContent = String(text);
     return e;
   }
-  function drawBoard(svg, stringNames) {
+  function drawBoard(svg, g, stringNames) {
+    const { frets, fretX, noteX } = g;
     svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
     svg.innerHTML = "";
     svg.appendChild(el("rect", { x: NUT_X, y: TOP - 14, width: BOARD_W, height: BOTTOM - TOP + 28, fill: "var(--wood)", rx: 3 }));
     const midY = (TOP + BOTTOM) / 2;
-    [3, 5, 7, 9, 15].forEach((f) => svg.appendChild(el("circle", { cx: noteX(f), cy: midY, r: 7, fill: "var(--inlay)" })));
-    [stringY(1) + STRING_GAP / 2, stringY(3) + STRING_GAP / 2].forEach((y) => svg.appendChild(el("circle", { cx: noteX(12), cy: y, r: 7, fill: "var(--inlay)" })));
-    for (let f = 1; f <= FRETS; f++) {
+    SINGLE_INLAYS.filter((f) => f <= frets).forEach((f) => svg.appendChild(el("circle", { cx: noteX(f), cy: midY, r: 7, fill: "var(--inlay)" })));
+    DOUBLE_INLAYS.filter((f) => f <= frets).forEach((f) => [stringY(1) + STRING_GAP / 2, stringY(3) + STRING_GAP / 2].forEach((y) => svg.appendChild(el("circle", { cx: noteX(f), cy: y, r: 7, fill: "var(--inlay)" }))));
+    for (let f = 1; f <= frets; f++) {
       svg.appendChild(el("line", { x1: fretX(f), y1: TOP - 14, x2: fretX(f), y2: BOTTOM + 14, stroke: "var(--fret)", "stroke-width": 2 }));
     }
-    for (let f = 0; f <= FRETS; f++) {
+    for (let f = 0; f <= frets; f++) {
       svg.appendChild(el("text", { x: noteX(f), y: BOTTOM + 38, fill: "var(--muted)", "font-size": 13, "text-anchor": "middle" }, f));
     }
     svg.appendChild(el("rect", { x: NUT_X - 5, y: TOP - 14, width: 7, height: BOTTOM - TOP + 28, fill: "#efe7d4", rx: 1 }));
@@ -165,39 +175,44 @@
       svg.appendChild(el("text", { x: LABEL_W / 2, y: stringY(s) + 5, fill: "var(--muted)", "font-size": 14, "font-weight": 600, "text-anchor": "middle" }, pretty(name)));
     });
   }
-  function drawNotes(svg, scale, labelMode, tuningMidi2, mixing) {
-    const byPc = new Map(scale.map((n) => [n.pc, n]));
-    tuningMidi2.forEach((openMidi, s) => {
-      for (let f = 0; f <= FRETS; f++) {
+  function drawNotes(svg, g, st) {
+    const { frets, noteX, dotR } = g;
+    const byPc = new Map(st.scale.map((n) => [n.pc, n]));
+    st.tuningMidi.forEach((openMidi, s) => {
+      for (let f = 0; f <= frets; f++) {
         const midi = openMidi + f;
         const note = byPc.get(midi % 12);
         if (!note) continue;
-        const kind = noteKind(note, mixing);
-        const g = el("g", { "data-midi": midi, class: "playable" });
-        g.appendChild(el("circle", {
+        const kind = noteKind(note, st.mixing);
+        const dot = el("g", { "data-midi": midi, class: "playable" });
+        const r = dotR(f);
+        dot.appendChild(el("circle", {
           cx: noteX(f),
           cy: stringY(s),
-          r: 14,
+          r,
           fill: KIND_COLOR[kind],
           stroke: "#0008",
           "stroke-width": 1
         }));
-        const label = labelMode === "degrees" ? note.degree : note.name;
-        g.appendChild(el("text", {
+        const label = st.labelMode === "degrees" ? note.degree : note.name;
+        const fontSize = (label.length > 2 ? 10 : 13) * (r / DOT_R);
+        dot.appendChild(el("text", {
           x: noteX(f),
-          y: stringY(s) + 4.5,
+          y: stringY(s) + fontSize * 0.35,
           "text-anchor": "middle",
-          "font-size": label.length > 2 ? 10 : 13,
+          "font-size": fontSize,
           "font-weight": 700,
           fill: kind === "root" ? "#fff" : "#0b1620"
         }, label));
-        svg.appendChild(g);
+        svg.appendChild(dot);
       }
     });
   }
   function renderFretboard(svg, st) {
-    drawBoard(svg, st.stringNames);
-    drawNotes(svg, st.scale, st.labelMode, st.tuningMidi, st.mixing);
+    const frets = Math.min(MAX_FRETS, Math.max(MIN_FRETS, Math.round(st.frets)));
+    const g = geometry(frets);
+    drawBoard(svg, g, st.stringNames);
+    drawNotes(svg, g, st);
   }
 
   // src/audio.ts
@@ -271,6 +286,10 @@
   var legend = $("#legend");
   var board = $("#board");
   var playBtn = $("#playScale");
+  var fretsInput = $("#frets");
+  var fretsOut = $("#fretsOut");
+  fretsInput.min = String(MIN_FRETS);
+  fretsInput.max = String(MAX_FRETS);
   var ROOT_OCTAVE_BASE = 48;
   var scaleMidis = [];
   ROOTS.forEach((r) => rootSel.add(new Option(pretty(r), r)));
@@ -363,7 +382,9 @@
        <span><i style="background:var(--note)"></i>In both</span>
        <span><i style="background:var(--only-a)"></i>Only ${modeName}</span>
        <span><i style="background:var(--only-b)"></i>Only ${mixName}</span>` : "";
-    renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing });
+    const frets = Number(fretsInput.value);
+    fretsOut.textContent = String(frets);
+    renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets });
   }
   function playOnClick(e) {
     const target = e.target.closest("[data-midi]");
@@ -387,6 +408,7 @@
     render();
   }));
   [rootSel, modeSel, mixSel].forEach((s) => s.addEventListener("change", render));
+  fretsInput.addEventListener("input", render);
   document.querySelectorAll('input[name="labels"]').forEach((r) => r.addEventListener("change", render));
   render();
 })();

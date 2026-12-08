@@ -5,7 +5,7 @@ import {
   type ModeName, type NoteName,
 } from "./music";
 import { CUSTOM, TUNINGS, loadSaved, persistSaved, tuningMidi, type Tuning } from "./tunings";
-import { renderFretboard, type LabelMode } from "./fretboard";
+import { MAX_FRETS, MIN_FRETS, renderFretboard, type LabelMode } from "./fretboard";
 import { playMidi, playSequence } from "./audio";
 
 function $<T extends Element>(selector: string): T {
@@ -25,6 +25,10 @@ const summary = $<HTMLDivElement>("#summary");
 const legend = $<HTMLDivElement>("#legend");
 const board = $<SVGSVGElement>("#board");
 const playBtn = $<HTMLButtonElement>("#playScale");
+const fretsInput = $<HTMLInputElement>("#frets");
+const fretsOut = $<HTMLOutputElement>("#fretsOut");
+fretsInput.min = String(MIN_FRETS);
+fretsInput.max = String(MAX_FRETS);
 
 // Scale playback starts from the root in octave 3 (C3 = MIDI 48)
 const ROOT_OCTAVE_BASE = 48;
@@ -145,7 +149,10 @@ function render(): void {
        <span><i style="background:var(--only-b)"></i>Only ${mixName}</span>`
     : "";
 
-  renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing });
+  const frets = Number(fretsInput.value);
+  fretsOut.textContent = String(frets);
+
+  renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets });
 }
 
 // ---------- Sound ----------
@@ -167,6 +174,7 @@ updateDeleteBtn();
 tuningSel.addEventListener("change", () => { applyPreset(); updateDeleteBtn(); render(); });
 stringSels.forEach((s) => s.addEventListener("change", () => { syncPresetName(); updateDeleteBtn(); render(); }));
 [rootSel, modeSel, mixSel].forEach((s) => s.addEventListener("change", render));
+fretsInput.addEventListener("input", render);   // "input" = live update while dragging
 document.querySelectorAll<HTMLInputElement>('input[name="labels"]')
   .forEach((r) => r.addEventListener("change", render));
 

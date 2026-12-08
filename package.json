@@ -1,16 +1,24 @@
 {
   "name": "fretboard",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
+  "type": "module",
   "description": "Visualize scales and modes across a guitar fretboard",
   "scripts": {
-    "build": "esbuild src/main.ts --bundle --format=iife --target=es2020 --outfile=dist/app.js",
-    "watch": "npm run build -- --watch",
-    "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run build"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
   }
 }

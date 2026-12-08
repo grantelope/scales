@@ -6,6 +6,11 @@ type Letter = (typeof LETTERS)[number];
 const NATURAL_PC: Record<Letter, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 export const ROOTS = ["C", "C#", "Db", "D", "Eb", "E", "F", "F#", "Gb", "G", "Ab", "A", "Bb", "B"] as const;
+export type Root = (typeof ROOTS)[number];
+
+/** URL-friendly id: "Drop C#" → "drop-cs", "Ionian (Major)" → "ionian-major". */
+export const slugify = (s: string): string =>
+  s.toLowerCase().replace(/[#♯]/g, "s").replace(/♭/g, "b").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 /** All spellings offered in the per-string tuning selects. */
 export const NOTE_NAMES = [

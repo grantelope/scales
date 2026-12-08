@@ -58,3 +58,10 @@ export function loadSaved(): Record<string, Tuning> {
 export function persistSaved(saved: Record<string, Tuning>): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
 }
+
+/** Name of the preset or saved tuning these strings match, if any. Presets win. */
+export function matchTuning(strings: Tuning, saved: Record<string, Tuning>): string | undefined {
+  const key = strings.join(" ");
+  return [...Object.keys(TUNINGS), ...Object.keys(saved)]
+    .find((name) => (TUNINGS[name] ?? saved[name]).join(" ") === key);
+}

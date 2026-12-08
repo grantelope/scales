@@ -40,13 +40,23 @@ MODE_NAMES.forEach((m) => modeSel.add(new Option(m, m)));
 mixSel.add(new Option("None", ""));
 MODE_NAMES.forEach((m) => mixSel.add(new Option(m, m)));
 
-// Six per-string selects, low → high
-const stringSels: HTMLSelectElement[] = Array.from({ length: 6 }, () => {
+// Six per-string columns (low → high): note select + on/off checkbox
+const stringSels: HTMLSelectElement[] = [];
+const stringToggles: HTMLInputElement[] = [];
+for (let i = 0; i < 6; i++) {
+  const col = document.createElement("div");
+  col.className = "string-col";
   const sel = document.createElement("select");
   NOTE_NAMES.forEach((n) => sel.add(new Option(pretty(n), n)));
-  stringsBox.appendChild(sel);
-  return sel;
-});
+  const toggle = document.createElement("input");
+  toggle.type = "checkbox";
+  toggle.checked = true;
+  toggle.title = "Show this string";
+  col.append(sel, toggle);
+  stringsBox.appendChild(col);
+  stringSels.push(sel);
+  stringToggles.push(toggle);
+}
 const currentStrings = (): Tuning => stringSels.map((s) => s.value as NoteName);
 
 // ---------- Tunings (presets + saved) ----------
@@ -152,7 +162,9 @@ function render(): void {
   const frets = Number(fretsInput.value);
   fretsOut.textContent = String(frets);
 
-  renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets });
+  const enabled = stringToggles.map((t) => t.checked).reverse();   // top-to-bottom, like the board
+
+  renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets, enabled });
 }
 
 // ---------- Sound ----------
@@ -163,6 +175,16 @@ function playOnClick(e: Event): void {
   if (target && Number.isFinite(midi)) playMidi(midi);
 }
 board.addEventListener("click", playOnClick);
+
+// Clicking a string name on the board toggles that string (board index is top-to-bottom)
+board.addEventListener("click", (e) => {
+  const label = (e.target as Element).closest<Element>("[data-string]");
+  if (!label) return;
+  const toggle = stringToggles[5 - Number(label.getAttribute("data-string"))];
+  toggle.checked = !toggle.checked;
+  render();
+});
+stringToggles.forEach((t) => t.addEventListener("change", render));
 summary.addEventListener("click", playOnClick);
 playBtn.addEventListener("click", () => playSequence(scaleMidis));
 

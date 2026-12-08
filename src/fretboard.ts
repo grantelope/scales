@@ -55,8 +55,8 @@ function el(tag: string, attrs: Record<string, string | number>, text?: string |
   return e;
 }
 
-/** stringNames: top-to-bottom as drawn (high string on top, like tab). */
-function drawBoard(svg: SVGSVGElement, g: Geometry, stringNames: string[]): void {
+/** stringNames/enabled: top-to-bottom as drawn (high string on top, like tab). */
+function drawBoard(svg: SVGSVGElement, g: Geometry, stringNames: string[], enabled: boolean[]): void {
   const { frets, fretX, noteX } = g;
   svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
   svg.innerHTML = "";
@@ -83,10 +83,22 @@ function drawBoard(svg: SVGSVGElement, g: Geometry, stringNames: string[]): void
   // Nut
   svg.appendChild(el("rect", { x: NUT_X - 5, y: TOP - 14, width: 7, height: BOTTOM - TOP + 28, fill: "#efe7d4", rx: 1 }));
 
-  // Strings (thicker toward the low string) + string names
+  // Strings (thicker toward the low string) + clickable string names; turned-off strings fade
   stringNames.forEach((name, s) => {
-    svg.appendChild(el("line", { x1: LABEL_W + 6, y1: stringY(s), x2: NUT_X + BOARD_W, y2: stringY(s), stroke: "var(--string)", "stroke-width": 1 + s * 0.45 }));
-    svg.appendChild(el("text", { x: LABEL_W / 2, y: stringY(s) + 5, fill: "var(--muted)", "font-size": 14, "font-weight": 600, "text-anchor": "middle" }, pretty(name)));
+    const on = enabled[s];
+    svg.appendChild(el("line", {
+      x1: LABEL_W + 6, y1: stringY(s), x2: NUT_X + BOARD_W, y2: stringY(s),
+      stroke: "var(--string)", "stroke-width": 1 + s * 0.45, opacity: on ? 1 : 0.25,
+      ...(on ? {} : { "stroke-dasharray": "4 6" }),
+    }));
+    const label = el("g", { "data-string": s, class: "playable" });
+    label.appendChild(el("title", {}, on ? "Click to hide this string" : "Click to show this string"));
+    label.appendChild(el("rect", { x: 0, y: stringY(s) - 13, width: LABEL_W, height: 26, fill: "transparent" }));
+    label.appendChild(el("text", {
+      x: LABEL_W / 2, y: stringY(s) + 5, fill: "var(--muted)", "font-size": 14, "font-weight": 600,
+      "text-anchor": "middle", opacity: on ? 1 : 0.35, ...(on ? {} : { "text-decoration": "line-through" }),
+    }, pretty(name)));
+    svg.appendChild(label);
   });
 }
 
@@ -95,6 +107,7 @@ function drawNotes(svg: SVGSVGElement, g: Geometry, st: FretboardState): void {
   const { frets, noteX, dotR } = g;
   const byPc = new Map(st.scale.map((n) => [n.pc, n]));
   st.tuningMidi.forEach((openMidi, s) => {
+    if (!st.enabled[s]) return;
     for (let f = 0; f <= frets; f++) {
       const midi = openMidi + f;
       const note = byPc.get(midi % 12);
@@ -126,11 +139,12 @@ export interface FretboardState {
   labelMode: LabelMode;
   mixing: boolean;
   frets: number;           // MIN_FRETS..MAX_FRETS
+  enabled: boolean[];      // top-to-bottom; false = string hidden
 }
 
 export function renderFretboard(svg: SVGSVGElement, st: FretboardState): void {
   const frets = Math.min(MAX_FRETS, Math.max(MIN_FRETS, Math.round(st.frets)));
   const g = geometry(frets);
-  drawBoard(svg, g, st.stringNames);
+  drawBoard(svg, g, st.stringNames, st.enabled);
   drawNotes(svg, g, st);
 }

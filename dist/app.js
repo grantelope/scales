@@ -155,7 +155,7 @@
     if (text != null) e.textContent = String(text);
     return e;
   }
-  function drawBoard(svg, g, stringNames) {
+  function drawBoard(svg, g, stringNames, enabled) {
     const { frets, fretX, noteX } = g;
     svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
     svg.innerHTML = "";
@@ -171,14 +171,38 @@
     }
     svg.appendChild(el("rect", { x: NUT_X - 5, y: TOP - 14, width: 7, height: BOTTOM - TOP + 28, fill: "#efe7d4", rx: 1 }));
     stringNames.forEach((name, s) => {
-      svg.appendChild(el("line", { x1: LABEL_W + 6, y1: stringY(s), x2: NUT_X + BOARD_W, y2: stringY(s), stroke: "var(--string)", "stroke-width": 1 + s * 0.45 }));
-      svg.appendChild(el("text", { x: LABEL_W / 2, y: stringY(s) + 5, fill: "var(--muted)", "font-size": 14, "font-weight": 600, "text-anchor": "middle" }, pretty(name)));
+      const on = enabled[s];
+      svg.appendChild(el("line", {
+        x1: LABEL_W + 6,
+        y1: stringY(s),
+        x2: NUT_X + BOARD_W,
+        y2: stringY(s),
+        stroke: "var(--string)",
+        "stroke-width": 1 + s * 0.45,
+        opacity: on ? 1 : 0.25,
+        ...on ? {} : { "stroke-dasharray": "4 6" }
+      }));
+      const label = el("g", { "data-string": s, class: "playable" });
+      label.appendChild(el("title", {}, on ? "Click to hide this string" : "Click to show this string"));
+      label.appendChild(el("rect", { x: 0, y: stringY(s) - 13, width: LABEL_W, height: 26, fill: "transparent" }));
+      label.appendChild(el("text", {
+        x: LABEL_W / 2,
+        y: stringY(s) + 5,
+        fill: "var(--muted)",
+        "font-size": 14,
+        "font-weight": 600,
+        "text-anchor": "middle",
+        opacity: on ? 1 : 0.35,
+        ...on ? {} : { "text-decoration": "line-through" }
+      }, pretty(name)));
+      svg.appendChild(label);
     });
   }
   function drawNotes(svg, g, st) {
     const { frets, noteX, dotR } = g;
     const byPc = new Map(st.scale.map((n) => [n.pc, n]));
     st.tuningMidi.forEach((openMidi, s) => {
+      if (!st.enabled[s]) return;
       for (let f = 0; f <= frets; f++) {
         const midi = openMidi + f;
         const note = byPc.get(midi % 12);
@@ -211,7 +235,7 @@
   function renderFretboard(svg, st) {
     const frets = Math.min(MAX_FRETS, Math.max(MIN_FRETS, Math.round(st.frets)));
     const g = geometry(frets);
-    drawBoard(svg, g, st.stringNames);
+    drawBoard(svg, g, st.stringNames, st.enabled);
     drawNotes(svg, g, st);
   }
 
@@ -296,12 +320,22 @@
   MODE_NAMES.forEach((m) => modeSel.add(new Option(m, m)));
   mixSel.add(new Option("None", ""));
   MODE_NAMES.forEach((m) => mixSel.add(new Option(m, m)));
-  var stringSels = Array.from({ length: 6 }, () => {
+  var stringSels = [];
+  var stringToggles = [];
+  for (let i = 0; i < 6; i++) {
+    const col = document.createElement("div");
+    col.className = "string-col";
     const sel = document.createElement("select");
     NOTE_NAMES.forEach((n) => sel.add(new Option(pretty(n), n)));
-    stringsBox.appendChild(sel);
-    return sel;
-  });
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.checked = true;
+    toggle.title = "Show this string";
+    col.append(sel, toggle);
+    stringsBox.appendChild(col);
+    stringSels.push(sel);
+    stringToggles.push(toggle);
+  }
   var currentStrings = () => stringSels.map((s) => s.value);
   var saved = loadSaved();
   var lookupTuning = (name) => TUNINGS[name] ?? saved[name];
@@ -384,7 +418,8 @@
        <span><i style="background:var(--only-b)"></i>Only ${mixName}</span>` : "";
     const frets = Number(fretsInput.value);
     fretsOut.textContent = String(frets);
-    renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets });
+    const enabled = stringToggles.map((t) => t.checked).reverse();
+    renderFretboard(board, { stringNames: topToBottom, tuningMidi: midiTopToBottom, scale, labelMode, mixing, frets, enabled });
   }
   function playOnClick(e) {
     const target = e.target.closest("[data-midi]");
@@ -392,6 +427,14 @@
     if (target && Number.isFinite(midi)) playMidi(midi);
   }
   board.addEventListener("click", playOnClick);
+  board.addEventListener("click", (e) => {
+    const label = e.target.closest("[data-string]");
+    if (!label) return;
+    const toggle = stringToggles[5 - Number(label.getAttribute("data-string"))];
+    toggle.checked = !toggle.checked;
+    render();
+  });
+  stringToggles.forEach((t) => t.addEventListener("change", render));
   summary.addEventListener("click", playOnClick);
   playBtn.addEventListener("click", () => playSequence(scaleMidis));
   buildTuningOptions();

@@ -1,7 +1,8 @@
 // The control panel: scale, tuning, strings, labels, frets, note range.
 import { MODE_NAMES, NOTE_NAMES, ROOTS, pretty, type ModeName, type NoteName, type Root } from "../lib/music";
 import { CUSTOM, TUNINGS, type Tuning } from "../lib/tunings";
-import { MAX_FRETS, MIN_FRETS, type AppState, type LabelMode } from "../lib/appState";
+import { MAX_FRETS, MIN_FRETS, ROCK_BOX, isBluesBox, type AppState, type LabelMode, type Shape } from "../lib/appState";
+import { BOX_NAMES } from "../lib/boxes";
 
 export interface ControlsProps {
   state: AppState;
@@ -13,10 +14,14 @@ export interface ControlsProps {
   tuningName: string;            // preset/saved name, or CUSTOM
   onSaveTuning: () => void;
   onDeleteTuning: () => void;
+  boxPositions: number[];        // blues box: root frets on string 4 that fit
+  boxFret: number;               // blues box: effective position
 }
 
 export function Controls(props: ControlsProps) {
-  const { state, update, setFrets, setFrom, setTo, saved, tuningName, onSaveTuning, onDeleteTuning } = props;
+  const { state, update, setFrets, setFrom, setTo, saved, tuningName, onSaveTuning, onDeleteTuning, boxPositions, boxFret } = props;
+  const bluesBox = isBluesBox(state.shape);
+  const rockBox = state.shape === ROCK_BOX;
   const savedNames = Object.keys(saved).sort((a, b) => a.localeCompare(b));
 
   const pickTuning = (name: string) => {
@@ -37,17 +42,39 @@ export function Controls(props: ControlsProps) {
       </label>
 
       <label>Mode
-        <select value={state.mode} onChange={(e) => update({ mode: e.target.value as ModeName })}>
+        <select value={state.mode} disabled={bluesBox} title={bluesBox ? "Blues boxes use their own notes" : undefined}
+          onChange={(e) => update({ mode: e.target.value as ModeName })}>
           {MODE_NAMES.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
       </label>
 
       <label>Mix with
-        <select value={state.mix ?? ""} onChange={(e) => update({ mix: (e.target.value || null) as ModeName | null })}>
+        <select value={state.mix ?? ""} disabled={bluesBox || rockBox} title={bluesBox || rockBox ? "Not available with a shape" : undefined}
+          onChange={(e) => update({ mix: (e.target.value || null) as ModeName | null })}>
           <option value="">None</option>
           {MODE_NAMES.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
       </label>
+
+      <label>Shape
+        <select value={state.shape ?? ""} onChange={(e) => update({ shape: (e.target.value || null) as Shape | null, boxFret: null })}>
+          <option value="">None</option>
+          <optgroup label="Scale overlay">
+            <option value={ROCK_BOX}>Rock Box (X system)</option>
+          </optgroup>
+          <optgroup label="Blues boxes">
+            {BOX_NAMES.map((b) => <option key={b} value={b}>{b}</option>)}
+          </optgroup>
+        </select>
+      </label>
+
+      {bluesBox && (
+        <label>Position
+          <select value={boxFret} onChange={(e) => update({ boxFret: Number(e.target.value) })}>
+            {boxPositions.map((r) => <option key={r} value={r}>4th-string root, fret {r}</option>)}
+          </select>
+        </label>
+      )}
 
       <label>Tuning
         <select value={tuningName} onChange={(e) => pickTuning(e.target.value)}>
@@ -102,7 +129,7 @@ export function Controls(props: ControlsProps) {
         />
       </label>
 
-      <div className="range-ctl">
+      <div className="range-ctl" style={bluesBox ? { opacity: 0.4, pointerEvents: "none" } : undefined}>
         <span>Show notes on frets: <output>{state.from}–{state.to}</output>
           <button
             type="button" className="link"

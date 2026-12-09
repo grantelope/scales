@@ -75,3 +75,13 @@ svg .playable:hover circle { stroke: #fff; stroke-width: 2; }
 svg { display: block; width: 100%; min-width: 1100px; height: auto; }
 svg text { font-family: inherit; }
 .copy-link { margin-left: auto; }
+:root {
+  --rock-short: #ef5a5a;
+  --rock-long: #4ea8de;
+  --tone-maj3: #f472b6;
+  --tone-min3: #7ed38a;
+  --tone-b5: #c39bf0;
+}
+.legend .muted { color: var(--muted); font-style: italic; }
+.legend .warn { color: #f2c14e; }
+select:disabled { opacity: 0.45; cursor: not-allowed; }

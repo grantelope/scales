@@ -10,6 +10,9 @@
 //   frets=18        15–21
 //   from=5&to=8     fret range where notes show
 //   labels=degrees
+//   shape=rock-box | albert-king | house-of-blues | bb-king-1 | bb-king-2
+//   boxfret=5       blues boxes: root fret on the 4th string (picks the octave position)
+import { BOX_NAMES, type BoxName } from "./boxes";
 import { MODE_NAMES, NOTE_NAMES, ROOTS, slugify, type ModeName, type NoteName, type Root } from "./music";
 import { TUNINGS, type Tuning } from "./tunings";
 
@@ -18,6 +21,21 @@ export type LabelMode = "names" | "degrees";
 export const MIN_FRETS = 15;
 export const MAX_FRETS = 21;
 export const DEFAULT_FRETS = 15;
+
+export const ROCK_BOX = "Rock Box";
+export type Shape = typeof ROCK_BOX | BoxName;
+export const SHAPE_NAMES: Shape[] = [ROCK_BOX, ...BOX_NAMES];
+export const isBluesBox = (s: Shape | null): s is BoxName => s !== null && s !== ROCK_BOX;
+
+// Explicit slugs: slugify would turn "BB King #1" into "bb-king-s1"
+const SHAPE_SLUGS: Record<Shape, string> = {
+  "Rock Box": "rock-box",
+  "Albert King": "albert-king",
+  "House of Blues": "house-of-blues",
+  "BB King #1": "bb-king-1",
+  "BB King #2": "bb-king-2",
+};
+const SHAPE_BY_SLUG = new Map(SHAPE_NAMES.map((n) => [SHAPE_SLUGS[n], n]));
 
 export interface AppState {
   root: Root;
@@ -29,6 +47,8 @@ export interface AppState {
   from: number;
   to: number;
   labels: LabelMode;
+  shape: Shape | null;
+  boxFret: number | null;   // null = lowest position that fits
 }
 
 export const DEFAULT_STATE: AppState = {
@@ -41,6 +61,8 @@ export const DEFAULT_STATE: AppState = {
   from: 0,
   to: DEFAULT_FRETS,
   labels: "names",
+  shape: null,
+  boxFret: null,
 };
 
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
@@ -107,6 +129,10 @@ export function parseQuery(search: string): AppState {
 
   if (p.get("labels") === "degrees") s.labels = "degrees";
 
+  s.shape = SHAPE_BY_SLUG.get(p.get("shape") ?? "") ?? null;
+  const boxFret = parseInt10(p.get("boxfret"));
+  if (isBluesBox(s.shape) && boxFret != null && boxFret >= 0) s.boxFret = boxFret;   // App checks it fits
+
   return clampRange(s);
 }
 
@@ -129,6 +155,8 @@ export function toQuery(s: AppState): string {
   if (s.from !== 0) p.set("from", String(s.from));
   if (s.to !== s.frets) p.set("to", String(s.to));
   if (s.labels !== "names") p.set("labels", s.labels);
+  if (s.shape) p.set("shape", SHAPE_SLUGS[s.shape]);
+  if (isBluesBox(s.shape) && s.boxFret != null) p.set("boxfret", String(s.boxFret));
 
   // URLSearchParams encodes "," as %2C; keep it readable
   return p.toString().replace(/%2C/g, ",");
